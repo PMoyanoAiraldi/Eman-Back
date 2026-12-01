@@ -124,7 +124,7 @@ export class PaymentsService {
                     identification: formData.payer.identification,
                 },
                 external_reference: orderId,
-                notification_url: `${process.env.BACKEND_URL}/payments/webhook`,
+                //notification_url: `${process.env.BACKEND_URL}/payments/webhook`,
             },
         })
         } catch (error) {
