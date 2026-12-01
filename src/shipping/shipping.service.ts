@@ -64,10 +64,14 @@ export class ShippingService {
                         `No pudimos calcular el envío de "${p.name}". Escribinos para coordinar.`
                     );
                 }
+
+            // La caja se apila acostada: el lado más chico es el alto
+            const [h, w, l] = [p.heightCm, p.widthCm, p.lengthCm].sort((a, b) => a - b);
+
                 boxWeight += p.weightGrams * item.quantity;
-                stackHeight += p.heightCm * item.quantity; // una caja por par, apiladas
-                boxWidth = Math.max(boxWidth, p.widthCm);
-                boxLength = Math.max(boxLength, p.lengthCm);
+                stackHeight += h * item.quantity; // una caja por par, apiladas
+                boxWidth = Math.max(boxWidth, w);
+                boxLength = Math.max(boxLength, l);
             } else {
                 bagWeight += p.weightGrams * item.quantity;
             }
