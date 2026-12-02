@@ -12,6 +12,9 @@ export class ProductVariants {
     @Column({ default: 0})
     stock: number;
 
+    @Column({ type: 'boolean', default: true })
+    state: boolean;
+
     @ManyToOne(() => Products, (product) => product.variants, { onDelete: 'CASCADE' })
     @JoinColumn({ name: 'productId' })
     product: Products;

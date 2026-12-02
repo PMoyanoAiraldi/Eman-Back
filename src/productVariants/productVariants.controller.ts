@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { ApiBody, ApiOperation, ApiResponse, ApiSecurity, ApiTags } from "@nestjs/swagger";
 import { ProductVariantsService } from "./productVariants.service";
 import { Roles } from "src/auth/decorators/roles.decorator";
@@ -10,6 +10,7 @@ import { ProductVariants } from "./productVariants.entity";
 import { CreateProductVariantsDto } from "./dto/create-productVariants.dto";
 import { ResponseProductVariantsDto } from "./dto/response-productVariants.dto";
 import { UpdateStockProductVariantsDto } from "./dto/updateStock-productVariants.dto";
+import { UpdateStateProductVariantsDto } from "./dto/updateState-productVariants.dto";
 
 @ApiTags('Product_variants')
 @Controller("product_variants")
@@ -24,7 +25,7 @@ export class ProductVariantsController {
     @ApiResponse({ status: 400, description: 'La variante de producto ya existe.' })
     @HttpCode(HttpStatus.CREATED)
     @UseGuards(JwtAuthGuard, RolesGuard)
-    @Roles(rolEnum.ADMIN)
+    @Roles(rolEnum.ADMIN, rolEnum.DEVELOPER)
     @ApiSecurity('bearer')
     @ApiBody({
             description: 'Datos para crear la variante del producto',
@@ -47,7 +48,7 @@ export class ProductVariantsController {
     @ApiResponse({ status: 200, description: 'Stock modificado', type: UpdateStockProductVariantsDto })
     @ApiResponse({ status: 404, description: 'Variante no encontrada' })
     @UseGuards(JwtAuthGuard, RolesGuard)
-    @Roles(rolEnum.ADMIN)
+    @Roles(rolEnum.ADMIN, rolEnum.DEVELOPER)
     @ApiSecurity('bearer')
     @ApiBody({
         description: 'Datos para actualizar el stock',
@@ -83,15 +84,14 @@ export class ProductVariantsController {
         return await this.productVariantsService.getVariantsByProduct(productId);
     }
 
-    @Delete(':id')
-    @ApiOperation({ summary: 'Eliminar una variante - Solo Admin' })
-    @ApiResponse({ status: 200, description: 'Variante eliminada correctamente' })
-    @ApiResponse({ status: 404, description: 'Variante no encontrada' })
+    @Patch(':id/state')
+    @ApiOperation({ summary: 'Activar/desactivar una variante - Solo Admin' })
     @UseGuards(JwtAuthGuard, RolesGuard)
-    @Roles(rolEnum.ADMIN)
+    @Roles(rolEnum.ADMIN, rolEnum.DEVELOPER)
     @ApiSecurity('bearer')
-    async remove(@Param('id') id: string): Promise<void> {
-        return this.productVariantsService.removeVariants(id);
+    async updateState(@Param('id') id: string, @Body() dto: UpdateStateProductVariantsDto): Promise<ProductVariants> {
+        return this.productVariantsService.updateState(id, dto);
     }
+
         
 }
