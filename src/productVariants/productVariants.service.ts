@@ -80,7 +80,10 @@ export class ProductVariantsService {
 
     async getVariantsByProduct(productId: string): Promise<ProductVariants[]>{
         const productVariants = await this.productVariantsRepository.find({
-                where: { product: { id: productId } },
+                where: { 
+                    product: { id: productId },
+                    state: true,
+                },
                 relations: ['size', 'color'],
                 order: { size: { name: 'ASC' } }
             })

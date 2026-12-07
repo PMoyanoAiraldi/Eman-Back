@@ -126,7 +126,7 @@ export class ProductsService {
             .leftJoinAndSelect('product.subcategory', 'subcategory')
             .leftJoinAndSelect('product.productType', 'productType')
             .leftJoinAndSelect('product.images', 'images')
-            .leftJoinAndSelect('product.variants', 'variants')
+            .leftJoinAndSelect('product.variants', 'variants', 'variants.state = :variantState', { variantState: true })
             .leftJoinAndSelect('variants.size', 'size')
             .leftJoinAndSelect('variants.color', 'color')
             .where('product.state = :state', { state: true })
@@ -173,6 +173,7 @@ export class ProductsService {
     async getProductActive(id: string): Promise<Products> {
         const product = await this.getProduct(id);
         if (!product.state || product.isDraft) throw new NotFoundException(`Producto con ID ${id} no encontrado`);
+        product.variants = product.variants.filter(v => v.state);
         return product;
     }
 
@@ -271,12 +272,14 @@ export class ProductsService {
     }
 
     async getFeaturedProducts(): Promise<Products[]> {
-        return this.productRepository.find({
+        const products = await this.productRepository.find({
             where: { isFeatured: true, state: true, isDraft: false  },
             relations: ['images', 'category', 'brand', 'variants', 'variants.size', 'variants.color'],
             order: { createdAt: 'DESC' },
             take: 4
             });
+        products.forEach(p => { p.variants = p.variants.filter(v => v.state); });
+        return products;
     }
 
     async publish(id: string): Promise<Products> {
@@ -288,8 +291,9 @@ export class ProductsService {
 
         const missing: string[] = [];
         if (!product.images || product.images.length === 0) missing.push('imagen');
-        if (!product.variants || product.variants.length === 0) missing.push('variantes (talle/color)');
-        else if (!product.variants.some(v => v.stock > 0)) missing.push('stock');
+        const activeVariants = product.variants?.filter(v => v.state) ?? [];
+        if (activeVariants.length === 0) missing.push('variantes (talle/color)');
+            else if (!activeVariants.some(v => v.stock > 0)) missing.push('stock');
         if (!product.price || Number(product.price) <= 0) missing.push('precio');
 
         if (!product.weightGrams || product.weightGrams <= 0) missing.push('peso');
