@@ -7,6 +7,7 @@ import { Sizes } from "src/sizes/sizes.entity";
 import { CreateProductVariantsDto } from "./dto/create-productVariants.dto";
 import { Colors } from "src/colors/colors.entity";
 import { UpdateStockProductVariantsDto } from "./dto/updateStock-productVariants.dto";
+import { UpdateStateProductVariantsDto } from "./dto/updateState-productVariants.dto";
 
 
 @Injectable()
@@ -49,7 +50,12 @@ export class ProductVariantsService {
             }
         });
 
-        if (existing) throw new BadRequestException('Esa variante ya existe para este producto');
+        if (existing) {
+            if (existing.state) throw new BadRequestException('Esa variante ya existe para este producto');
+            existing.state = true;
+            existing.stock = stock;
+            return this.productVariantsRepository.save(existing);
+        }
 
         const productVariants = this.productVariantsRepository.create({ product, size, color, stock });
             return await this.productVariantsRepository.save(productVariants);
@@ -64,20 +70,20 @@ export class ProductVariantsService {
             
     }
 
-    async removeVariants(id: string): Promise<void>{
-        const productVariants = await this.productVariantsRepository.findOne({where: { id}});
-                    
-            if (!productVariants) {
-                throw new NotFoundException('La variante de producto no fue encontrado');
-            }
-                    
-            await this.productVariantsRepository.remove(productVariants);
-                
-        }
+
+    async updateState(id: string, { state }: UpdateStateProductVariantsDto): Promise<ProductVariants> {
+        const variant = await this.productVariantsRepository.findOne({ where: { id } });
+        if (!variant) throw new NotFoundException('Variante de producto no encontrada');
+        variant.state = state;
+        return this.productVariantsRepository.save(variant);
+    }
 
     async getVariantsByProduct(productId: string): Promise<ProductVariants[]>{
         const productVariants = await this.productVariantsRepository.find({
-                where: { product: { id: productId } },
+                where: { 
+                    product: { id: productId },
+                    state: true,
+                },
                 relations: ['size', 'color'],
                 order: { size: { name: 'ASC' } }
             })
@@ -85,7 +91,7 @@ export class ProductVariantsService {
             }
     
     async getVariantsByFilters(sizeId?: string, colorId?: string): Promise<ProductVariants[]> {
-    const where: FindOptionsWhere<ProductVariants>  = { stock: MoreThan(0) }; //solo los que tiene stock
+    const where: FindOptionsWhere<ProductVariants>  = { stock: MoreThan(0), state: true  }; //solo los que tiene stock y activos
     //FindOptionsWhere, sirve porque typeorm sabe que propiedades traer o sea filtrar sin decirle
 
         if (sizeId) where.size = { id: sizeId };

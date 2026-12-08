@@ -56,6 +56,13 @@ export class OrderService {
             if (!variant) {
                 throw new NotFoundException(`Variante ${item.variantId} no encontrada`)
             }
+
+            if (!variant.state || !variant.product.state || variant.product.isDraft) {
+                throw new BadRequestException(
+                    `"${variant.product.name}" ya no está disponible. Quitalo del carrito para continuar.`
+                )
+            }
+            
             if (variant.stock < item.quantity) {
                 throw new BadRequestException(
                     `Stock insuficiente para "${item.productName}". Stock disponible: ${variant.stock}`
