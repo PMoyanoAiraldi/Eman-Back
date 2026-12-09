@@ -1,5 +1,5 @@
 import { InjectRepository } from "@nestjs/typeorm";
-import { FindOptionsWhere, MoreThan, Repository } from "typeorm";
+import { FindOptionsWhere, MoreThan, QueryFailedError, Repository } from "typeorm";
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { ProductVariants } from "./productVariants.entity";
 import { Products } from "src/products/products.entity";
@@ -58,8 +58,16 @@ export class ProductVariantsService {
         }
 
         const productVariants = this.productVariantsRepository.create({ product, size, color, stock });
+        try {
             return await this.productVariantsRepository.save(productVariants);
-    }
+        } catch (err) {
+        if (err instanceof QueryFailedError && (err.driverError as { code?: string }).code === '23505') {
+            throw new BadRequestException('Esa variante ya existe para este producto');
+        }
+        throw err;
+        }
+
+}
 
     async updateStock(id: string, updateStockProductVariantsDto: UpdateStockProductVariantsDto): Promise<ProductVariants>{
         const productVariants = await this.productVariantsRepository.findOne({where: {id}});

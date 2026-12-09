@@ -1,7 +1,7 @@
-import { IsNumber, Min } from "class-validator";
+import { IsInt, Min } from "class-validator";
 
 export class UpdateStockProductVariantsDto {
-    @IsNumber()
+    @IsInt()
     @Min(0)
     stock: number;
 

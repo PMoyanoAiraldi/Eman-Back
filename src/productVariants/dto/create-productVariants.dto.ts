@@ -1,7 +1,7 @@
-import { IsNumber, IsUUID, Min } from "class-validator";
+import { IsInt, IsUUID, Min } from "class-validator";
 
 export class CreateProductVariantsDto {
-    @IsNumber()
+    @IsInt()
     @Min(0)
     stock: number;
 
