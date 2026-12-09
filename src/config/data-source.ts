@@ -19,8 +19,8 @@ const PostgresDataSource: DataSourceOptions = {
 
   ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : false,
 
-  //dropSchema: true,
   synchronize: false,
+  migrationsRun: true,
   entities: [__dirname + '/../**/*.entity{.ts,.js}'],
   migrations: [__dirname + '/../migrations/*{.ts,.js}'],
 };
