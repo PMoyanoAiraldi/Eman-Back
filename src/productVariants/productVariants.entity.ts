@@ -1,10 +1,11 @@
 import { Colors } from "../colors/colors.entity";
 import { Products } from "../products/products.entity";
 import { Sizes } from "../sizes/sizes.entity";
-import { Column, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn } from "typeorm";
+import { Column, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn, Unique } from "typeorm";
 import { OrderDetail } from "../orderDetail/orderDetail.entity";
 
 @Entity({ name: 'product_variants' })
+@Unique(['product', 'size', 'color'])
 export class ProductVariants {
     @PrimaryGeneratedColumn('uuid')
     id: string;
