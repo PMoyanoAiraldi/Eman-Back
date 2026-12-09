@@ -53,8 +53,15 @@ export class ProductsService {
         const category = await this.categoriesRepository.findOne({ where: { id: createProductDto.categoryId } });
         if (!category) throw new NotFoundException('Categoría no encontrada');
 
-        const subcategory = await this.subCategoriesRepository.findOne({ where: { id: createProductDto.subcategoryId } });
+        const subcategory = await this.subCategoriesRepository.findOne({ 
+            where: { id: createProductDto.subcategoryId },
+            relations: ['category'], 
+        });
         if (!subcategory) throw new NotFoundException('Subcategoría no encontrada');
+
+        if (subcategory.category?.id !== category.id) {
+            throw new BadRequestException('La subcategoría no pertenece a la categoría elegida.');
+        }
 
         let productType: ProductTypes | null = null;
         if (createProductDto.productTypeId) {
@@ -234,6 +241,21 @@ export class ProductsService {
             product.subcategory = subcategory;
         }
 
+        // Si cambió la categoría o la subcategoría, tienen que ser coherentes
+        if (updateProductDto.categoryId || updateProductDto.subcategoryId) {
+            if (!product.subcategory?.id) {
+                throw new BadRequestException('El producto no tiene subcategoría.');
+            }
+            const sub = await this.subCategoriesRepository.findOne({
+                where: { id: product.subcategory.id },
+                relations: ['category'],
+            });
+            if (!sub || sub.category?.id !== product.category?.id) {
+                throw new BadRequestException('La subcategoría no pertenece a la categoría elegida.');
+            }
+        }
+        
+
         if (updateProductDto.productTypeId !== undefined) {
             if (updateProductDto.productTypeId === null) {
                 product.productType = null; // "Sin tipo"
@@ -316,7 +338,8 @@ export class ProductsService {
         }
 
         product.isDraft = false;
-        return await this.productRepository.save(product);
+        await this.productRepository.save(product);
+        return this.getProduct(id);
     }
 
     async deleteDraft(id: string): Promise<{ message: string }> {
