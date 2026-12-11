@@ -2,7 +2,9 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Resend } from 'resend';
 import { Order, stateEnum } from '../order/order.entity'; 
 
-const FROM_EMAIL = 'Eman <onboarding@resend.dev>'; // cambiar a info@eman.com.ar cuando lo declare en resend
+const FROM_EMAIL = 'Eman <no-reply@send.eman.com.ar>'; 
+
+const REPLY_TO = 'emantiendaonline@gmail.com';
 
 @Injectable()
 export class EmailService {
@@ -22,6 +24,7 @@ export class EmailService {
         try {
             const response = await this.resend.emails.send({
                 from: FROM_EMAIL, 
+                replyTo: REPLY_TO,
                 to: order.guestEmail,
                 subject: `¡Tu pedido #${order.id.slice(0, 8)} fue confirmado!`,
                 html: `
@@ -78,6 +81,7 @@ async sendDispatchNotification(order: Order): Promise<{ invoiceSent: boolean }> 
     try {
         const response = await this.resend.emails.send({
             from: FROM_EMAIL,
+            replyTo: REPLY_TO,
             to: order.guestEmail,
             subject: `¡Tu pedido #${order.id.slice(0, 8)} fue despachado!`,
             html: `
@@ -118,6 +122,7 @@ async sendInvoiceEmail(order: Order): Promise<{ invoiceSent: boolean }> {
 
         const response = await this.resend.emails.send({
             from: FROM_EMAIL,
+            replyTo: REPLY_TO,
             to: order.guestEmail,
             subject: `Factura de tu pedido #${order.id.slice(0, 8)}`,
             html: `
@@ -154,6 +159,7 @@ async sendPasswordResetEmail(email: string, resetUrl: string) {
     try {
         const response = await this.resend.emails.send({
             from: FROM_EMAIL,
+            replyTo: REPLY_TO,
             to: email,
             subject: 'Recuperá tu contraseña',
             html: `
@@ -289,6 +295,7 @@ async sendPaymentUnderReview(order: Order) {
     try {
         const response = await this.resend.emails.send({
             from: FROM_EMAIL,
+            replyTo: REPLY_TO,
             to: order.guestEmail,
             subject: `Tu pedido #${order.id.slice(0, 8)} está siendo revisado`,
             html: `
@@ -317,6 +324,7 @@ async sendPaymentRejection(order: Order) {
     try {
         const response = await this.resend.emails.send({
             from: FROM_EMAIL,
+            replyTo: REPLY_TO,
             to: order.guestEmail,
             subject: `Tu pago para el pedido #${order.id.slice(0, 8)} no pudo procesarse`,
             html: `
@@ -375,6 +383,7 @@ async sendPaymentTimeoutNotice(order: Order) {
     try {
         const response = await this.resend.emails.send({
             from: FROM_EMAIL,
+            replyTo: REPLY_TO,
             to: order.guestEmail,
             subject: `Tu pedido #${order.id.slice(0, 8)} fue cancelado`,
             html: `
@@ -404,6 +413,7 @@ async sendPaymentApprovedNeedsContact(order: Order) {
     try {
         const response = await this.resend.emails.send({
             from: FROM_EMAIL,
+            replyTo: REPLY_TO,
             to: order.guestEmail,
             subject: `Tu pago del pedido #${order.id.slice(0, 8)} fue confirmado — te contactamos en breve`,
             html: `
@@ -432,6 +442,7 @@ async sendWithdrawalConfirmation(order: Order, code: string) {
     try {
         const response = await this.resend.emails.send({
             from: FROM_EMAIL,
+            replyTo: REPLY_TO,
             to: order.guestEmail,
             subject: `Recibimos tu solicitud de arrepentimiento — código ${code}`,
             html: `
@@ -498,6 +509,7 @@ async sendWithdrawalRejected(order: Order, reason: string) {
     try {
         const response = await this.resend.emails.send({
             from: FROM_EMAIL,
+            replyTo: REPLY_TO,
             to: order.guestEmail,
             subject: `Novedades sobre tu solicitud de arrepentimiento ${order.withdrawalCode}`,
             html: `
