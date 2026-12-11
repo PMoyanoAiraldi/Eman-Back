@@ -12,6 +12,9 @@ export class Sizes {
   @Column({ default: true })
   state: boolean;
 
+  @Column({ type: 'int', default: 0 })
+  sortOrder: number;
+
   @OneToMany(() => ProductVariants, (variant) => variant.size)
   variants: ProductVariants[];
 

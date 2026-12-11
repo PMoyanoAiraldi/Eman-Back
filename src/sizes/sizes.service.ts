@@ -23,23 +23,31 @@ export class SizesService {
             if (existingSize) {
                 throw new HttpException(`El talle "${createSizeDto.name}" ya existe.`, HttpStatus.BAD_REQUEST);
             }   
-            
+
+            const result = await this.sizesRepository
+                .createQueryBuilder('s')
+                .select('MAX(s.sortOrder)', 'max')
+                .getRawOne<{ max: number | null }>();
+                        
             const size = this.sizesRepository.create({
-                name: createSizeDto.name.trim().toUpperCase()
+                name: createSizeDto.name.trim().toUpperCase(),
+                sortOrder: (result?.max ?? -1) + 1,
             });
-            console.log("Talle antes de ser guardado", size)
+            
     
             return await this.sizesRepository.save(size);
         }
 
     async getAllSizes(): Promise <Sizes[]>{
-            return await this.sizesRepository.find();
+            return this.sizesRepository.find({
+            order: { sortOrder: 'ASC' },
+        });
         }
         
     async getAllSizesActive(): Promise<Sizes[]> {
             return this.sizesRepository.find({
                 where: { state: true },
-                order: { name: 'ASC' }
+                order: { sortOrder: 'ASC' }
             });
         }
 
