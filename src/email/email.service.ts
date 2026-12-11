@@ -1,10 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Resend } from 'resend';
-import { Order, stateEnum } from '../order/order.entity'; 
+import { Order, shippingTypeEnum, stateEnum } from '../order/order.entity'; 
 
 const FROM_EMAIL = 'Eman <no-reply@send.eman.com.ar>'; 
 
-const REPLY_TO = 'emantiendaonline@gmail.com';
+const REPLY_TO = 'emantiendaonline@gmail.com'; 
+
+const WHATSAPP_NUMBER = '5493404535333';
 
 @Injectable()
 export class EmailService {
@@ -22,6 +24,19 @@ export class EmailService {
         }
         console.log('📧 Intentando enviar mail a:', order.guestEmail)
         try {
+            const whatsappText = encodeURIComponent(
+                `Hola! Mi pedido es el #${order.id.slice(0, 8)}, quería coordinar ${
+                    order.shippingType === shippingTypeEnum.RETIRO_EN_LOCAL? 'el retiro' : 'la entrega'
+                }.`
+            );
+            const whatsappUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${whatsappText}`;
+
+            const shippingMessage = order.shippingType === shippingTypeEnum.RETIRO_EN_LOCAL
+                ? `<p>Elegiste <strong>retiro en el local</strong>. Escribinos por <a href="${whatsappUrl}" style="color: #C9A84C;">WhatsApp</a> para coordinar cuándo pasar a buscar tu pedido.</p>`
+                : order.shippingType === shippingTypeEnum.COORDINADO
+                    ? `<p>Elegiste <strong>entrega coordinada</strong>. Nos vamos a comunicar con vos por WhatsApp para acordar día y horario. Si preferís, escribinos vos a este <a href="${whatsappUrl}" style="color: #C9A84C;">link</a>.</p>`
+                    : `<p>Te avisaremos por este mismo medio cuando tu pedido sea despachado.</p>`;
+                    
             const response = await this.resend.emails.send({
                 from: FROM_EMAIL, 
                 replyTo: REPLY_TO,
@@ -33,7 +48,7 @@ export class EmailService {
                         <p>Tu pago fue aprobado y ya estamos preparando tu pedido.</p>
                         <p><strong>Número de orden:</strong> ${order.id}</p>
                         <p><strong>Total:</strong> $${Number(order.total).toLocaleString('es-AR')}</p>
-                        <p>Te avisaremos por este mismo medio cuando tu pedido sea despachado.</p>
+                        ${shippingMessage}
                     </div>
                 `,
             });
