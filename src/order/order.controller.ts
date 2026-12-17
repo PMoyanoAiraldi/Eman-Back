@@ -196,8 +196,8 @@ export class OrderController {
     @ApiOperation({ summary: 'Resumen de una orden - Público (para pantalla de confirmación)' })
     @ApiResponse({ status: 200, description: 'Resumen de la orden' })
     @ApiResponse({ status: 404, description: 'Orden no encontrada' })
-    findSummary(@Param('id') id: string) {
-    return this.orderService.getOrderSummary(id)
+    findSummary(@Param('id', ParseUUIDPipe) id: string) {
+        return this.orderService.getOrderSummary(id)
     }
 
     @Post(':id/cancel')

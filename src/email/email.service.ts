@@ -17,6 +17,17 @@ export class EmailService {
         this.resend = new Resend(process.env.RESEND_API_KEY);
     }
 
+    private orderButton(orderId: string) {
+        const url = `${process.env.FRONTEND_URL}/order-confirm?orderId=${orderId}`;
+        return `
+            <p style="text-align: center; margin: 24px 0;">
+                <a href="${url}" style="background: #C9A84C; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block;">
+                    Ver el estado de mi pedido
+                </a>
+            </p>
+        `;
+    }
+
     async sendPaymentConfirmation(order: Order) {
         if (!order.guestEmail) {
             this.logger.warn(`Orden ${order.id} sin email, no se puede enviar confirmación`);
@@ -49,6 +60,7 @@ export class EmailService {
                         <p><strong>Número de orden:</strong> ${order.id}</p>
                         <p><strong>Total:</strong> $${Number(order.total).toLocaleString('es-AR')}</p>
                         ${shippingMessage}
+                        ${this.orderButton(order.id)}
                     </div>
                 `,
             });
@@ -318,6 +330,8 @@ async sendPaymentUnderReview(order: Order) {
                     <h2 style="color: #C9A84C;">Estamos revisando tu pago</h2>
                     <p>Hola ${order.guestName}, tu pago para el pedido <strong>#${order.id.slice(0, 8)}</strong> está en revisión por Mercado Pago.</p>
                     <p>No vamos a preparar tu pedido hasta que el pago se confirme. Te avisamos por este medio en cuanto tengamos una respuesta.</p>
+                    <p>Si pasadas 72 hs no se confirma, el pedido se cancela automáticamente.</p>
+                        ${this.orderButton(order.id)}
                 </div>
             `,
         });
@@ -406,6 +420,7 @@ async sendPaymentTimeoutNotice(order: Order) {
                     <h2 style="color: #C9A84C;">Tu pedido fue cancelado</h2>
                     <p>Hola ${order.guestName}, la revisión de tu pago tardó más de lo esperado y cancelamos el pedido <strong>#${order.id.slice(0, 8)}</strong>.</p>
                     <p>Si Mercado Pago termina confirmando tu pago más adelante, nos vamos a poner en contacto con vos directamente. Si no, no se te realizó ningún cobro.</p>
+                ${this.orderButton(order.id)}
                 </div>
             `,
         });
