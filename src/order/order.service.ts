@@ -14,6 +14,7 @@ import { CloudinaryService } from "src/file-upload/cloudinary.service";
 import { LOCAL_ZIP_CODES } from "src/shipping/shipping.constants";
 import { randomBytes } from "crypto";
 import { CreateWithdrawalDto } from "./dto/create-withdrawal.dto";
+import { statusEnum } from "src/payments/payments.entity";
 
 export interface OrderFilters {
     states?: stateEnum[];
@@ -25,6 +26,13 @@ export interface OrderFilters {
     withdrawal?: boolean;
 }
 
+const CANCEL_MESSAGES: Partial<Record<cancelReasonEnum, string>> = {
+    [cancelReasonEnum.RECHAZADA]: 'El pago fue rechazado.',
+    [cancelReasonEnum.ABANDONADA]: 'No se completó el pago a tiempo.',
+    [cancelReasonEnum.VENCIDA_EN_REVISION]: 'El pago no se confirmó dentro de las 72 hs.',
+    [cancelReasonEnum.CANCELADA_POR_ADMIN]: 'El pedido fue cancelado por la tienda.',
+    [cancelReasonEnum.CANCELADA_POR_CLIENTE]: 'Cancelaste este pedido.',
+};
 
 @Injectable()
 export class OrderService {
@@ -442,13 +450,26 @@ export class OrderService {
 
         // Si hubo pago aprobado, el total "real" es lo que se cobró en la tarjeta (puede incluir interés).
         // Si no, mostramos el total de catálogo de la orden.
-        const displayTotal = lastPayment?.amount ?? order.total    
+        const displayTotal = lastPayment?.amount ?? order.total  
+        
+        let phase: 'paid' | 'in_review' | 'cancelled' | 'awaiting_payment';
+            if (order.state === stateEnum.CANCELADO) {
+                phase = 'cancelled';
+            } else if (order.state === stateEnum.PENDIENTE) {
+                phase = lastPayment?.status === statusEnum.PENDIENTE ? 'in_review' : 'awaiting_payment';
+            } else {
+                phase = 'paid'; // confirmado, enviado, entregado
+            }
 
         // Solo devolvemos lo necesario para mostrarle al cliente —
         // nada de datos internos sensibles
         return {
             id: order.id,
             state: order.state,
+            phase,
+            cancelMessage: phase === 'cancelled' && order.cancelReason
+                ? CANCEL_MESSAGES[order.cancelReason]
+                : undefined,
             hasAccount: !!order.user, // si ya tiene user asociado, no mostrar CTA
             guestEmailHasAccount,
              // solo mandamos estos datos si es guest, para no exponerlos de más
