@@ -69,7 +69,7 @@ export class OrderController {
     })
     @UseGuards(OptionalJwtAuthGuard) // guard custom que no rompe si no hay token
     create(@Body() createOrderDto: CreateOrderDto, @Req() req: RequestWithUser) {
-        console.log('req.user:', req.user);
+        
         const userId = req.user?.id ?? null;
         return this.orderService.createOrder(createOrderDto, userId)
     }

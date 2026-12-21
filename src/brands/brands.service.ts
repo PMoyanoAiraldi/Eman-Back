@@ -27,7 +27,7 @@ export class BrandsService {
             const brand = this.brandsRepository.create({
                 name: createBrandDto.name.trim()
             });
-            console.log("Marca antes de ser guardada", brand)
+            
 
             return await this.brandsRepository.save(brand);
     }

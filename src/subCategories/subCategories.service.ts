@@ -41,7 +41,7 @@ export class SubCategoriesService {
                     name: createSubCategoryDto.name.trim(),
                     category
                 });
-                console.log("Subcategoria antes de ser guardada", subcategory)
+            
         
                 return await this.subCategoriesRepository.save(subcategory);
             }

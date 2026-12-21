@@ -66,7 +66,7 @@ export class AuthService {
         const user = await this.usersRepository.findOne({ 
             where: {email: loginUser.email},
         });
-        console.log('Usuario encontrado:', user);
+        
 
         if (!user) {
             throw new HttpException('Email o contraseña incorrecto', HttpStatus.UNAUTHORIZED);
