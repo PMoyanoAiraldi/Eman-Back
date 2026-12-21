@@ -27,7 +27,7 @@ export class CategoriesService {
             const categories = this.categoriesRepository.create({
                 name: createCategoryDto.name.trim()
             });
-            console.log("Categoria antes de ser guardada", categories)
+            
     
             return await this.categoriesRepository.save(categories);
         }

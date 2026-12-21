@@ -27,7 +27,7 @@ export class ProductTypesService {
         const productTypes = this.productTypesRepository.create({
             name: createProductTypeDto.name.trim()
         });
-        console.log("ProductTypes antes de ser guardado", productTypes)
+        
         
         return await this.productTypesRepository.save(productTypes);
     }

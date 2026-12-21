@@ -49,7 +49,7 @@ export class Payments {
     @Column({ nullable: true }) 
     cardBrand: string;
 
-    @Column({ nullable: true, type: 'date'})
+    @Column({ nullable: true, type: 'timestamptz' })
     paidAt: Date;
 
     @CreateDateColumn()

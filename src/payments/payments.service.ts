@@ -124,7 +124,9 @@ export class PaymentsService {
                     identification: formData.payer.identification,
                 },
                 external_reference: orderId,
-                //notification_url: `${process.env.BACKEND_URL}/payments/webhook`,
+                ...(process.env.BACKEND_URL?.startsWith('https://') && {
+        notification_url: `${process.env.BACKEND_URL}/payments/webhook`,
+    }),
             },
         })
         } catch (error) {
@@ -134,8 +136,6 @@ export class PaymentsService {
             );
         }
     
-
-        console.log('MP result completo:', JSON.stringify(result, null, 2));
 
         // Monto real que se le cobró en la tarjeta (puede incluir interés por cuotas)
         const totalPaid = result.transaction_details?.total_paid_amount ?? Number(order.total);
@@ -184,8 +184,8 @@ export class PaymentsService {
         await this.orderRepository.update(orderId, { confirmationEmailSentAt: new Date() });
     }
     } else if (result.status === 'rejected') {
-            await this.restoreStockAndCancel(orderId, cancelReasonEnum.RECHAZADA); // repone el stock
-            await this.emailService.sendPaymentRejection(order); // avisa al cliente
+            const cancelled = await this.restoreStockAndCancel(orderId, cancelReasonEnum.RECHAZADA); // repone el stock
+            if (cancelled) await this.emailService.sendPaymentRejection(order); // avisa al cliente
         } else if (result.status === 'in_process') {
             await this.emailService.sendPaymentUnderReview(order); // avisa que está en revisión
         }
@@ -201,6 +201,7 @@ export class PaymentsService {
         //const limiteSinPago = new Date(Date.now() - 2 * 60 * 1000)
 
         const limiteEnRevision = new Date(Date.now() - 72 * 60 * 60 * 1000) // 72 hs
+        //const limiteEnRevision = new Date(Date.now() - 2 * 60  * 1000)
 
         // Caso 1: nunca hubo ni un intento de pago (carrito abandonado)
         const sinPago = await this.orderRepository
@@ -216,25 +217,35 @@ export class PaymentsService {
             .createQueryBuilder('order')
             .innerJoin('order.payments', 'payment')
             .where('order.state = :pendiente', { pendiente: stateEnum.PENDIENTE })
-            .andWhere('order.createdAt < :limite', { limite: limiteEnRevision })
+            .andWhere('payment.createdAt < :limite', { limite: limiteEnRevision })
             .andWhere('payment.status = :statusPendiente', { statusPendiente: statusEnum.PENDIENTE })
             .getMany();  
             
-        const vencidas = [...sinPago, ...enRevision];
+        let canceladas = 0;
 
         for (const order of sinPago) {
-            await this.restoreStockAndCancel(order.id, cancelReasonEnum.ABANDONADA)
-                
+            try {
+                const cancelled = await this.restoreStockAndCancel(order.id, cancelReasonEnum.ABANDONADA);
+                if (cancelled) canceladas++;
+            } catch (err) {
+                console.error(`Error cancelando orden ${order.id}`, err);
+            }
         }
 
         for (const order of enRevision) {
-            await this.restoreStockAndCancel(order.id, cancelReasonEnum.VENCIDA_EN_REVISION);
+            try {
+            const cancelled = await this.restoreStockAndCancel(order.id, cancelReasonEnum.VENCIDA_EN_REVISION);
+            if (!cancelled) continue;
+            canceladas++;
             await this.emailService.sendAdminReviewTimeoutAlert(order);
             await this.emailService.sendPaymentTimeoutNotice(order);
+        } catch (err) {
+            console.error(`Error cancelando orden ${order.id}`, err);
+        }
         }
 
-        if (vencidas.length > 0) {
-            console.log(`Canceladas ${vencidas.length} órdenes vencidas, stock repuesto`);
+        if (canceladas > 0) {
+            console.log(`Canceladas ${canceladas} órdenes vencidas, stock repuesto`);
         }
     }
 
@@ -294,32 +305,31 @@ export class PaymentsService {
             await this.paymentsRepository.save(newPayment);
         }
 
-        const wasPending = order.state === stateEnum.PENDIENTE;
-        const wasAlreadyCancelled = order.state === stateEnum.CANCELADO;
-
         // Actualizamos el estado de la orden
         if (paymentData.status === 'approved') {
-            if (wasAlreadyCancelled) {
-            await this.emailService.sendAdminLatePaymentAlert(order, String(paymentData.id)); // si fue aprobada, se envia email a Andre
-            await this.emailService.sendPaymentApprovedNeedsContact(order); //y al cliente
-            return { received: true };
-        }
-            await this.orderRepository.update(orderId, { state: stateEnum.CONFIRMADO });
-             // Evitar reenviar el mail si el webhook llega duplicado
+            // solo confirma si la orden sigue pendiente
+            const updated = await this.orderRepository.update(
+                { id: orderId, state: stateEnum.PENDIENTE },
+                { state: stateEnum.CONFIRMADO },
+            );
+
+            if (updated.affected === 0) {
+                // no estaba pendiente (se había cancelado): pago tardío
+                await this.emailService.sendAdminLatePaymentAlert(order, String(paymentData.id));
+                await this.emailService.sendPaymentApprovedNeedsContact(order);
+                return { received: true };
+            }
+
+            // Evitar reenviar el mail si el webhook llega duplicado
             if (!order.confirmationEmailSentAt) {
                 await this.emailService.sendPaymentConfirmation(order);
                 await this.orderRepository.update(orderId, { confirmationEmailSentAt: new Date() });
             }
-            if (wasPending) {
             await this.emailService.sendAdminOrderReadyToShip(order);
-            }
         } else if (paymentData.status === 'rejected') {
-            if (wasAlreadyCancelled) { // ya fue cancelada? antes de tocar stock
-                return { received: true }; // si es si
-            }
-            await this.restoreStockAndCancel(orderId, cancelReasonEnum.RECHAZADA); // repone stock
-            await this.emailService.sendPaymentRejection(order); //al cliente se envia "pago rechazado"
-            if (wasPending) {
+            const cancelled = await this.restoreStockAndCancel(orderId, cancelReasonEnum.RECHAZADA);
+            if (cancelled) {
+                await this.emailService.sendPaymentRejection(order);
                 await this.emailService.sendAdminOrderRejectedAfterReview(order);
             }
         }
@@ -327,27 +337,27 @@ export class PaymentsService {
         return { received: true };
     }
 
-    private async restoreStockAndCancel(orderId: string,  reason: cancelReasonEnum) {
-        const order = await this.orderRepository.findOne({
-            where: { id: orderId },
-            relations: ['orderDetail', 'orderDetail.variant'],
-        });
-        if (!order || order.state === stateEnum.CANCELADO) return;
+    private async restoreStockAndCancel(orderId: string,  reason: cancelReasonEnum): Promise<boolean> {
+        return this.dataSource.transaction(async (manager) => {
+            // solo cancela si sigue pendiente; si no, otro proceso ya la resolvió
+            const res = await manager.update(
+                Order,
+                { id: orderId, state: stateEnum.PENDIENTE },
+                { state: stateEnum.CANCELADO, cancelReason: reason },
+            );
+            if (res.affected === 0) return false;
 
-        await this.dataSource.transaction(async (manager) => {
-            for (const detail of order.orderDetail) {
-                const variant = await manager.findOne(ProductVariants, {
-                    where: { id: detail.variant.id },
-                });
-                if (variant) {
-                    variant.stock += detail.quantity;
-                    await manager.save(ProductVariants, variant);
-                }
-            }
-            await manager.update(Order, order.id, { 
-                state: stateEnum.CANCELADO,
-                cancelReason: reason, 
+            const order = await manager.findOne(Order, {
+                where: { id: orderId },
+                relations: ['orderDetail', 'orderDetail.variant'],
             });
+            if (!order) return false;
+
+            for (const detail of order.orderDetail) {
+                // incremento atómico en la base
+                await manager.increment(ProductVariants, { id: detail.variant.id }, 'stock', detail.quantity);
+            }
+            return true;
         });
     }
 }

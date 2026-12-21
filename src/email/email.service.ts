@@ -33,7 +33,7 @@ export class EmailService {
             this.logger.warn(`Orden ${order.id} sin email, no se puede enviar confirmación`);
             return;
         }
-        console.log('📧 Intentando enviar mail a:', order.guestEmail)
+        
         try {
             const whatsappText = encodeURIComponent(
                 `Hola! Mi pedido es el #${order.id.slice(0, 8)}, quería coordinar ${
@@ -182,7 +182,7 @@ async sendInvoiceEmail(order: Order): Promise<{ invoiceSent: boolean }> {
 
 
 async sendPasswordResetEmail(email: string, resetUrl: string) {
-    console.log('📧 Intentando enviar mail de reset a:', email)
+    
     try {
         const response = await this.resend.emails.send({
             from: FROM_EMAIL,
