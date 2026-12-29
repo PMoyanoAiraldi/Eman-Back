@@ -1,9 +1,10 @@
 import { InjectRepository } from "@nestjs/typeorm";
 import { Sizes } from "./sizes.entity";
 import { Repository } from "typeorm";
-import { BadRequestException, HttpException, HttpStatus, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException,  Injectable, NotFoundException } from "@nestjs/common";
 import { CreateSizeDto } from "./dto/create-size.dto";
 import { UpdateSizeDto } from "./dto/update-size.dto";
+import { normalizeText } from "src/utils/normalize-name";
 
 @Injectable()
 export class SizesService {
@@ -13,16 +14,13 @@ export class SizesService {
     ) { }
 
     async createSize(createSizeDto: CreateSizeDto): Promise<Sizes>{
-            const normalizedName = createSizeDto.name.trim().toLowerCase();
-        
-            const existingSize = await this.sizesRepository
-                .createQueryBuilder('sizes')
-                .where('LOWER(sizes.name) = :name', { name: normalizedName })
-                .getOne();
-        
-            if (existingSize) {
-                throw new HttpException(`El talle "${createSizeDto.name}" ya existe.`, HttpStatus.BAD_REQUEST);
-            }   
+            const name = createSizeDto.name?.trim().toUpperCase();
+
+            if (!name) {
+                throw new BadRequestException('El nombre es obligatorio.');
+            }
+
+            await this.checkDuplicate(name);
 
             const result = await this.sizesRepository
                 .createQueryBuilder('s')
@@ -30,7 +28,7 @@ export class SizesService {
                 .getRawOne<{ max: number | null }>();
                         
             const size = this.sizesRepository.create({
-                name: createSizeDto.name.trim().toUpperCase(),
+                name,
                 sortOrder: (result?.max ?? -1) + 1,
             });
             
@@ -75,54 +73,33 @@ export class SizesService {
 
     async updateSize(id: string, updateSizeDto: UpdateSizeDto): Promise<Sizes> {
             const size = await this.getSize(id); //reutilizamos método de búsqueda 
+            const newName = updateSizeDto.name?.trim().toUpperCase();
             
-                if (!updateSizeDto.name) {
+                if (!newName) {
                     throw new BadRequestException('No se proporcionaron datos para actualizar el talle.');
                 }
                     
-                const normalizedName = updateSizeDto.name.trim().toLowerCase();
-                    
-                if (size.name.toLowerCase() === normalizedName ) {
-                    throw new BadRequestException(`El nombre "${updateSizeDto.name}" es igual al actual`);
+                if (size.name === newName) {
+                    throw new BadRequestException(`El nombre "${newName}" es igual al actual`);
                 }
-            
-                const existingSize = await this.sizesRepository
-                    .createQueryBuilder('size')
-                    .where('LOWER(size.name) = :name', { name: normalizedName })
-                    .andWhere('size.id != :id', { id }) //que no sea el mismo talle que estoy editando
-                    .getOne();
+
+                await this.checkDuplicate(newName, id);
     
-                if (existingSize) {
-                    throw new BadRequestException(`El talle "${updateSizeDto.name}" ya existe.`);
-                }
-    
-                size.name = updateSizeDto.name.trim();
-    
+                size.name = newName;
                 return this.sizesRepository.save(size);
             }
     
-        // async findProductByCategory(categoryId: string): Promise <ResponseCategoryDto> {
-        //     const category = await this.categoriesRepository.findOne({
-        //                 where: { id: categoryId },
-        //                 relations: ['productos'],
-        //         });
-            
-        //     if (!category || !category.state) {
-        //         throw new HttpException("Categoria no encontrada", HttpStatus.NOT_FOUND);
-        //     }
-            
-        //     // Filtra los productos activos
-        //     const productActives = category.products
-        //     .filter(product => product.state)
-        //     .map(product => this.toProductResponseDto(product)) //función que convierte entidades en DTO
-            
-        //     // Devuelve la información de la marca activa con sus productos activos
-        //         return {
-        //         codigo: marca.codigo,
-        //         nombre: marca.nombre, 
-        //         productos: productActives
-        //     };
-            
-        //     }
+    private async checkDuplicate(name: string, excludeId?: string): Promise<void> {
+        const sizes = await this.sizesRepository.find();
+
+        const duplicate = sizes.find(
+            (s) => s.id !== excludeId && normalizeText(s.name) === normalizeText(name),
+        );
+
+        if (duplicate) {
+            const hidden = duplicate.state ? '' : ' (está oculto, podés volver a activarlo)';
+            throw new BadRequestException(`Ya existe el talle "${duplicate.name}"${hidden}.`);
+        }
+    }
     
 }
