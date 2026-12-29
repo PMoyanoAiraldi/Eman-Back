@@ -6,12 +6,12 @@ export const seedSubCategories = async (dataSource: DataSource) => {
     const categoryRepository = dataSource.getRepository(Categories);
     const subCategoryRepository = dataSource.getRepository(SubCategories);
 
-    // categoría -> sus subcategorías (ajustalo a lo que corresponda)
+    // categoría -> sus subcategorías 
     const subCategories = [
-        { category: 'Hombre', names: ['Remera mangas cortas', 'Jeans', 'Abrigos'] },
-        { category: 'Mujer', names: ['Remera mangas cortas','Remera mangas largas', 'Jeans', 'Abrigos'] },
-        { category: 'Deportivo', names: ['Remera', 'Calza'] },
-        { category: 'Calzado', names: ['Sandalias', 'Zapatillas', 'Zapatos'] },
+        { category: 'Hombre', names: ['Remeras', 'Jeans','Pantalones', 'Abrigos'] },
+        { category: 'Mujer', names: ['Remeras', 'Jeans', 'Pantalones','Abrigos'] },
+        { category: 'Deportivo', names: ['Remeras', 'Calzas'] },
+        { category: 'Calzado', names: ['Sandalias', 'Zapatillas urbanas', 'Zapatillas deportivas', 'Zapatos'] },
     ];
 
     for (const group of subCategories) {

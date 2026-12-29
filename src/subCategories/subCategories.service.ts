@@ -1,10 +1,11 @@
-import { BadRequestException, HttpException, HttpStatus, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException,  Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { SubCategories } from "./subCategories.entity";
 import { Repository } from "typeorm";
 import { CreateSubCategoryDto } from "./dto/create-subcategory.dto";
 import { UpdateSubCategoryDto } from "./dto/update-subcategory.dto";
 import { Categories } from "src/categories/categories.entity";
+import { normalizeName } from "src/utils/normalize-name";
 
 @Injectable()
 export class SubCategoriesService {
@@ -16,8 +17,7 @@ export class SubCategoriesService {
     ) { }
 
     async createSubCategories(createSubCategoryDto: CreateSubCategoryDto): Promise<SubCategories>{
-                const normalizedName = createSubCategoryDto.name.trim().toLowerCase();
-            
+                            
                 // Verificar que la categoría padre existe
                 const category = await this.categoriesRepository.findOne({ 
                     where: { id: createSubCategoryDto.categoryId } 
@@ -26,16 +26,7 @@ export class SubCategoriesService {
                     throw new NotFoundException(`Categoría con ID ${createSubCategoryDto.categoryId} no encontrada`);
                 }
                 
-                // Chequeo duplicado por nombre Y categoría padre
-                const existing = await this.subCategoriesRepository
-                    .createQueryBuilder('subcategory')
-                    .where('LOWER(subcategory.name) = :name', { name: normalizedName })
-                    .andWhere('subcategory.categoryId = :categoryId', { categoryId: createSubCategoryDto.categoryId })
-                    .getOne();
-            
-                if (existing) {
-                    throw new HttpException(`La subcategoria "${createSubCategoryDto.name}" ya existe en esa categoría.`, HttpStatus.BAD_REQUEST);
-                }   
+                await this.checkDuplicate(createSubCategoryDto.name, category.id);
                 
                 const subcategory = this.subCategoriesRepository.create({
                     name: createSubCategoryDto.name.trim(),
@@ -99,33 +90,22 @@ export class SubCategoriesService {
     
         async updateSubCategory(id: string, updateSubCategoryDto: UpdateSubCategoryDto): Promise<SubCategories> {
                 const subcategory = await this.getSubCategory(id); //reutilizamos método de búsqueda 
-                
-                    if (!updateSubCategoryDto.name) {
-                        throw new BadRequestException('No se proporcionaron datos para actualizar la subcategoría.');
-                    }
-                        
-                    const normalizedName = updateSubCategoryDto.name.trim().toLowerCase();
-                        
-                    if (subcategory.name.toLowerCase() === normalizedName ) {
-                        throw new BadRequestException(`El nombre "${updateSubCategoryDto.name}" es igual al actual`);
-                    }
-                
-                    // Chequeo duplicado considerando la categoría padre
-                    const existingSubCategory = await this.subCategoriesRepository
-                        .createQueryBuilder('subcategory')
-                        .where('LOWER(subcategory.name) = :name', { name: normalizedName })
-                        .andWhere('subcategory.categoryId = :categoryId', { categoryId: subcategory.category.id })
-                        .andWhere('subcategory.id != :id', { id }) //que no sea la misma subcategoría que estoy editando
-                        .getOne();
-        
-                    if (existingSubCategory) {
-                        throw new BadRequestException(`La categoría "${updateSubCategoryDto.name}" ya existe.`);
-                    }
-        
-                    subcategory.name = updateSubCategoryDto.name.trim();
-        
-                    return this.subCategoriesRepository.save(subcategory);
+                const newName = updateSubCategoryDto.name?.trim();
+
+                if (!newName) {
+                    throw new BadRequestException('No se proporcionaron datos para actualizar la subcategoría.');
                 }
+
+                if (subcategory.name === newName) {
+                    throw new BadRequestException(`El nombre "${newName}" es igual al actual`);
+                }
+
+                await this.checkDuplicate(newName, subcategory.category.id, id);
+
+                subcategory.name = newName;
+                return this.subCategoriesRepository.save(subcategory);
+                
+        }
     
                 async removeImage(id: string): Promise<SubCategories> {
                     const subcategory = await this.getSubCategory(id);
@@ -137,30 +117,20 @@ export class SubCategoriesService {
                     subcategory.imageUrl = null;
                     return this.subCategoriesRepository.save(subcategory);
                 }
-        
-            // async findProductByCategory(categoryId: string): Promise <ResponseCategoryDto> {
-            //     const category = await this.categoriesRepository.findOne({
-            //                 where: { id: categoryId },
-            //                 relations: ['productos'],
-            //         });
-                
-            //     if (!category || !category.state) {
-            //         throw new HttpException("Categoria no encontrada", HttpStatus.NOT_FOUND);
-            //     }
-                
-            //     // Filtra los productos activos
-            //     const productActives = category.products
-            //     .filter(product => product.state)
-            //     .map(product => this.toProductResponseDto(product)) //función que convierte entidades en DTO
-                
-            //     // Devuelve la información de la marca activa con sus productos activos
-            //         return {
-            //         codigo: marca.codigo,
-            //         nombre: marca.nombre, 
-            //         productos: productActives
-            //     };
-                
-            //     }
+        private async checkDuplicate(name: string, categoryId: string, excludeId?: string): Promise<void> {
+            const subcategoriesInCategory = await this.subCategoriesRepository.find({
+                where: { category: { id: categoryId } },
+            });
+
+            const duplicate = subcategoriesInCategory.find(
+                (s) => s.id !== excludeId && normalizeName(s.name) === normalizeName(name),
+            );
+
+            if (duplicate) {
+                const hidden = duplicate.state ? '' : ' (está oculta, podés volver a activarla)';
+                throw new BadRequestException(`Ya existe la subcategoría "${duplicate.name}" en esa categoría${hidden}.`);
+            }
+        }
 
 
 }

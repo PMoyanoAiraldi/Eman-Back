@@ -1,5 +1,6 @@
 import { DataSource } from 'typeorm';
 import { Sizes } from '../sizes/sizes.entity';
+import { normalizeText } from 'src/utils/normalize-name';
 
 export const seedSizes = async (dataSource: DataSource) => {
     const repository = dataSource.getRepository(Sizes);
@@ -11,8 +12,10 @@ export const seedSizes = async (dataSource: DataSource) => {
         '46', '47', '48', '49', '50', '51', '52', '53', '54',
     ];
 
+    const all = await repository.find();
+
     for (const [index, name] of sizes.entries()) {
-        const existing = await repository.findOne({ where: { name } });
+        const existing = all.find((s) => normalizeText(s.name) === normalizeText(name));
 
         if (!existing) {
             await repository.save(repository.create({ name, state: true, sortOrder: index }));

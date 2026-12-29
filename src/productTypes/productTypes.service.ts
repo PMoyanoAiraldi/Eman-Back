@@ -1,9 +1,10 @@
-import { BadRequestException, HttpException, HttpStatus, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { ProductTypes } from "./productTypes.entity";
 import { Repository } from "typeorm";
 import { CreateProductTypeDto } from "./dto/create-productType.dto";
 import { UpdateProductTypeDto } from "./dto/update-productType.dto";
+import { normalizeName } from "src/utils/normalize-name";
 
 @Injectable()
 export class ProductTypesService {
@@ -13,23 +14,18 @@ export class ProductTypesService {
     ) { }
 
     async createProductType(createProductTypeDto: CreateProductTypeDto): Promise<ProductTypes>{
-        const normalizedName = createProductTypeDto.name.trim().toLowerCase();
-            
-        const existing = await this.productTypesRepository
-            .createQueryBuilder('product_types')
-            .where('LOWER(product_types.name) = :name', { name: normalizedName })
-            .getOne();
-            
-        if (existing) {
-            throw new HttpException(`El tipo de producto "${createProductTypeDto.name}" ya existe.`, HttpStatus.BAD_REQUEST);
-        }   
+        const name = createProductTypeDto.name?.trim();
+
+        if (!name) {
+            throw new BadRequestException('El nombre es obligatorio.');
+        }
+
+        await this.checkDuplicate(name);
                 
-        const productTypes = this.productTypesRepository.create({
-            name: createProductTypeDto.name.trim()
-        });
+        const productTypes = this.productTypesRepository.create({ name });
         
         
-        return await this.productTypesRepository.save(productTypes);
+        return this.productTypesRepository.save(productTypes);
     }
 
     async getAllProductTypes(): Promise <ProductTypes[]>{
@@ -66,33 +62,39 @@ export class ProductTypesService {
     }
 
     async updateProductTypes(id: string, updateProductTypeDto: UpdateProductTypeDto): Promise<ProductTypes> {
-        const productTypes = await this.getProductTypes(id); //reutilizamos método de búsqueda 
+        const productType = await this.getProductTypes(id); //reutilizamos método de búsqueda 
+        const newName = updateProductTypeDto.name?.trim();
                 
             if (!updateProductTypeDto.name) {
                 throw new BadRequestException('No se proporcionaron datos para actualizar el tipo de producto.');
             }
                         
-        const normalizedName = updateProductTypeDto.name.trim().toLowerCase();
-                        
-            if (productTypes.name.toLowerCase() === normalizedName ) {
-                throw new BadRequestException(`El nombre "${updateProductTypeDto.name}" es igual al actual`);
+                if (!newName) {
+                throw new BadRequestException('No se proporcionaron datos para actualizar el tipo de producto.');
             }
+
+            if (productType.name === newName) {
+                throw new BadRequestException(`El nombre "${newName}" es igual al actual`);
+            }
+
+            await this.checkDuplicate(newName, id);
+
+            productType.name = newName;
                 
-        const existing = await this.productTypesRepository
-                .createQueryBuilder('product_types')
-                .where('LOWER(product_types.name) = :name', { name: normalizedName })
-                .andWhere('product_types.id != :id', { id }) //que no sea el mismo que estoy editando
-                .getOne();
-        
-            if (existing) {
-                throw new BadRequestException(`El tipo de producto "${updateProductTypeDto.name}" ya existe.`);
-            }
-        
-            productTypes.name = updateProductTypeDto.name.trim();
-        
-            return this.productTypesRepository.save(productTypes);
+            return this.productTypesRepository.save(productType);
     }
 
+        private async checkDuplicate(name: string, excludeId?: string): Promise<void> {
+        const productTypes = await this.productTypesRepository.find();
 
+        const duplicate = productTypes.find(
+            (t) => t.id !== excludeId && normalizeName(t.name) === normalizeName(name),
+        );
+
+        if (duplicate) {
+            const hidden = duplicate.state ? '' : ' (está oculto, podés volver a activarlo)';
+            throw new BadRequestException(`Ya existe el tipo de producto "${duplicate.name}"${hidden}.`);
+        }
+    }
     
 }
