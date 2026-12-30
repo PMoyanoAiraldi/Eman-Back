@@ -38,12 +38,12 @@ export class ImagesService {
             throw new BadRequestException('Esa imagen ya existe para este producto');
         }
 
-        const isPrimary = product.images.length === 0;
+        const isPrimary = !product.images.some(i => i.isPrimary);
 
         const newImage = this.imagesRepository.create({
             url,
             isPrimary,
-            order: product.images.length,
+            order: Math.max(-1, ...product.images.map(i => i.order)) + 1,
             state: true,
             product
         });
@@ -60,9 +60,8 @@ export class ImagesService {
         const image = await this.imagesRepository.findOne({ where: { id: imageId } });
         if (!image) throw new NotFoundException('Imagen no encontrada');
 
-        await this.cloudinaryService.deleteFile(image.url).catch(
-            err => console.error('Error al eliminar imagen anterior:', err)
-        );
+        
+        const oldUrl = image.url;
 
         const url = await this.cloudinaryService.uploadFile(
             file.buffer,
@@ -72,6 +71,10 @@ export class ImagesService {
 
         image.url = url;
         await this.imagesRepository.save(image);
+
+        await this.cloudinaryService.deleteFile(oldUrl).catch(
+            err => console.error('Error al eliminar imagen anterior:', err)
+        );
 
         return { imgUrl: url };
 }
@@ -86,19 +89,21 @@ export class ImagesService {
         // 1. Borrar de Cloudinary primero
         await this.cloudinaryService.deleteFile(image.url);
 
-        // 2. Si Cloudinary salió bien, recién ahí tocamos la DB
-        // Si era primaria, asignamos la siguiente como primaria
-        if (image.isPrimary) {
-            const nextImage = image.product.images.find(
-                img => img.id !== imageId && img.state
-            );
+        // 2. Si Cloudinary salió bien, tocamos la DB en una sola transacción:
+        // se elimina la imagen y, si era la principal, la siguiente pasa a serlo.
+        const nextImage = image.isPrimary
+            ? [...image.product.images]
+                .sort((a, b) => a.order - b.order)
+                .find(img => img.id !== imageId && img.state)
+            : undefined;
+
+        await this.imagesRepository.manager.transaction(async (manager) => {
+            await manager.remove(image);
             if (nextImage) {
                 nextImage.isPrimary = true;
-                await this.imagesRepository.save(nextImage);
+                await manager.save(nextImage);
             }
-        }
-
-        await this.imagesRepository.remove(image);
+        });
     }
 
 
@@ -109,15 +114,13 @@ export class ImagesService {
         });
         if (!image) throw new NotFoundException('Imagen no encontrada');
 
-        // Quitamos primaria a todas las imágenes del producto
-        await this.imagesRepository.update(
-            { product: { id: image.product.id } },
-            { isPrimary: false }
-        );
-
-        // Marcamos la nueva primaria
-        image.isPrimary = true;
-        return await this.imagesRepository.save(image);
+         // En una sola transacción: se quita la principal actual y se marca la nueva.
+        // Así el producto nunca queda sin imagen principal si algo falla a mitad de camino.
+        return this.imagesRepository.manager.transaction(async (manager) => {
+            await manager.update(Images, { product: { id: image.product.id } }, { isPrimary: false });
+            image.isPrimary = true;
+            return manager.save(image);
+        });
     }
 
 
