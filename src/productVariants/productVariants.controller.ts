@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { ApiBody, ApiOperation, ApiResponse, ApiSecurity, ApiTags } from "@nestjs/swagger";
 import { ProductVariantsService } from "./productVariants.service";
 import { Roles } from "src/auth/decorators/roles.decorator";
@@ -91,6 +91,16 @@ export class ProductVariantsController {
     @ApiSecurity('bearer')
     async updateState(@Param('id') id: string, @Body() dto: UpdateStateProductVariantsDto): Promise<ProductVariants> {
         return this.productVariantsService.updateState(id, dto);
+    }
+
+    @Delete(':id')
+    @ApiOperation({ summary: 'Eliminar una variante - Solo Admin' })
+    @HttpCode(HttpStatus.NO_CONTENT)
+    @UseGuards(JwtAuthGuard, RolesGuard)
+    @Roles(rolEnum.ADMIN, rolEnum.DEVELOPER)
+    @ApiSecurity('bearer')
+    async remove(@Param('id') id: string): Promise<void> {
+        await this.productVariantsService.removeVariant(id);
     }
 
         

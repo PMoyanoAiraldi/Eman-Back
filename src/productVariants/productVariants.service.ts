@@ -110,4 +110,21 @@ export class ProductVariantsService {
             relations: ['product', 'product.images', 'size', 'color'],
         });
     }
+
+    async removeVariant(id: string): Promise<void> {
+        const variant = await this.productVariantsRepository.findOne({ where: { id } });
+        if (!variant) throw new NotFoundException('Variante de producto no encontrada');
+
+        try {
+            await this.productVariantsRepository.delete(id);
+        } catch (err) {
+            // 23503 = violación de foreign key: la variante está en alguna orden
+            if (err instanceof QueryFailedError && (err.driverError as { code?: string }).code === '23503') {
+                variant.state = false;
+                await this.productVariantsRepository.save(variant);
+                return;
+            }
+            throw err;
+        }
+    }
 }
